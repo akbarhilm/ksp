@@ -17,6 +17,7 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+composer.lock
 package-lock.json
 
 # Dump database berisi data nasabah - jangan masuk repo
