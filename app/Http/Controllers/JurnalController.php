@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\DB;
 use App\Helpers\JurnalHelper;
 use Illuminate\Http\Request;
 use App\Models\Jurnal;
@@ -10,6 +11,7 @@ use App\Models\Simpanan;
 use App\Models\Angsuran;
 use App\Models\Pinjaman;
 use App\Models\Pengajuan;
+use App\Models\TransferModal;
 
 
 
@@ -101,6 +103,11 @@ public function edit($nojurnal){
 }
 
 public function update(Request $request){
+        return DB::transaction(function () use ($request) {
+    $awal = Jurnal::find($request->id_jurnal[0] ?? 0);
+    if ($awal && TransferModal::where('no_jurnal', $awal->no_jurnal)->exists()) {
+        return back()->with('error', 'Jurnal ini bagian dari Transfer Modal dan tidak bisa diedit dari sini.');
+    }
  
 
     $request->validate([
@@ -139,6 +146,9 @@ public function update(Request $request){
             if($d['id_akun']=='80'){
                 $angsuran->update(['bayar_denda'=>$d['v_kredit']]);
             }
+            if($d['id_akun'] == \App\Models\Akun::where('kode_akun', \App\Services\AngsuranService::KODE_PEMBULATAN)->value('id_akun')){
+                $angsuran->update(['bayar_pembulatan'=>$d['v_kredit']]);
+            }
             if($d['id_akun']=='36'){
 
              Simpanan::where('id_jurnal',$d['id_jurnal'])->update(['v_kredit'=>$d['v_kredit']]);
@@ -171,7 +181,9 @@ public function update(Request $request){
         }
     }
   return redirect()->route('jurnal.index')->with('success', 'Jurnal berhasil diperbarui.');
-}
+
+        }, 3);
+    }
 
 public function hapus($nojurnal){
     $jurnal = Jurnal::where('no_jurnal',$nojurnal)->get();
@@ -290,6 +302,7 @@ public function bukuBesar(Request $request)
 
 public function storeDouble(Request $request)
 {
+        return DB::transaction(function () use ($request) {
     $nojurnal = JurnalHelper::noJurnal();
     $request->merge([
         'jumlah_debet' => str_replace('.', '', $request->jumlah_debet),
@@ -333,11 +346,17 @@ public function storeDouble(Request $request)
     ]);
 
     return back()->with('success', 'Jurnal double entry berhasil disimpan.');
-}
+
+        }, 3);
+    }
 
 
 
 public function destroy($nojurnal){
+        return DB::transaction(function () use ($nojurnal) {
+     if (TransferModal::where('no_jurnal', $nojurnal)->exists()) {
+         return back()->with('error', 'Jurnal ini bagian dari Transfer Modal. Hapus lewat menu Transfer Modal.');
+     }
      $jurnal = Jurnal::where('no_jurnal',$nojurnal)->get();
     foreach($jurnal as $j){
         if($j->jenis == 'simpanan'){
@@ -364,7 +383,9 @@ public function destroy($nojurnal){
 
     
 
-}
+
+        }, 3);
+    }
 
  public function cari(Request $request){
 

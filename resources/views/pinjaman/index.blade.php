@@ -20,6 +20,13 @@
                             <input type="text" name="nama" class="form-control" id="filter-nama" placeholder="Nama Anggota"
                                 value="{{ request('nama') }}">
                         </div>
+                        <div class="col-md-3">
+                            <select name="status" class="form-control" id="filter-status">
+                                <option value="aktif">Pinjaman aktif</option>
+                                <option value="lunas">Pinjaman lunas</option>
+                                <option value="semua">Semua</option>
+                            </select>
+                        </div>
                         
                        
                     </form>
@@ -63,6 +70,7 @@
             data: function(d){
                 d.id_nasabah = $('#filter-id').val();
                 d.nama = $('#filter-nama').val();
+                d.status = $('#filter-status').val();
             }
         },
         columns: [
@@ -88,7 +96,7 @@
     });
 
     // reload saat filter diganti
-    $('#filter-id,#filter-nama').on('change keyup', function(){
+    $('#filter-id,#filter-nama,#filter-status').on('change keyup', function(){
         $('#table-pinjaman').DataTable().ajax.reload();
     });
 

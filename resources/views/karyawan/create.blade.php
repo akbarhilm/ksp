@@ -130,6 +130,21 @@
                                             <p class='text-danger inputerror'>{{ $message }} </p>
                                         @enderror
                                     </div>
+                                    @if(auth()->user()->role == 'superadmin')
+                                    <div class="col-md-6">
+                                        <div class="input-group input-group-static mb-4">
+                                            <label class="ms-0">Cabang</label>
+                                            <select name="id_cabang" class="form-control">
+                                                @foreach($cabangList as $c)
+                                                    <option value="{{ $c->id_cabang }}" @selected(old('id_cabang', 1) == $c->id_cabang)>{{ $c->nama }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        @error('id_cabang')
+                                            <p class='text-danger inputerror'>{{ $message }} </p>
+                                        @enderror
+                                    </div>
+                                    @endif
                                     <div class="col-md-6">
                                         <div class="input-group input-group-static mb-4">
                                             <label>Kode Resort</label>

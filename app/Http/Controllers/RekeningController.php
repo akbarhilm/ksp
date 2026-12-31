@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use App\Models\Bunga;
 use App\Models\Nasabah;
@@ -87,6 +88,7 @@ class RekeningController extends Controller
 
      public function store(Request $request)
     {
+        return DB::transaction(function () use ($request) {
         //return view('nasabah.create');
          $request->validate([
             
@@ -110,6 +112,8 @@ class RekeningController extends Controller
         //     ->success('Data Nasabah berhasil disimpan');
         //return view('rekening.create',compact('nasabah'));
         return redirect()->route('rekening.index')->with('success', 'Rekening Nasabah berhasil.');
+    
+        }, 3);
     }
 
      public function edit($id)

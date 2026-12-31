@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\DB;
 use App\Models\Bunga;
 use App\Models\User;
 
@@ -97,6 +98,7 @@ public function datatableindex(Request $request)
 
       public function store(Request $request)
     {
+        return DB::transaction(function () use ($request) {
         //return view('nasabah.create');
          $request->validate([
             
@@ -133,6 +135,8 @@ public function datatableindex(Request $request)
             }
            throw $e;
         }
+    
+        }, 3);
     }
 
         public function edit($id)

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\DB;
 use App\Helpers\JurnalHelper;
 use App\Models\Simpanan;
 use App\Models\Nasabah;
@@ -90,6 +91,7 @@ if (!$user || $user->role != 'kepalaadmin') {
 
     public function store(Request $request)
     {
+        return DB::transaction(function () use ($request) {
         $nojurnal = JurnalHelper::noJurnal();
         $request->merge([
             'v_kredit' => str_replace('.', '', $request->v_kredit),
@@ -126,13 +128,16 @@ if (!$user || $user->role != 'kepalaadmin') {
      
 
         return redirect()->route('tabungan.index')->with('success', 'Simpanan berhasil ditambahkan.');
+    
+        }, 3);
     }
 
     public function lihat(Request $request){
         $idrekening = $request->get('idrekening');
         $result = Simpanan::where('id_rekening','=',$idrekening);
         if($request->filled('tgl')){
-            $result->whereRaw("substr(tanggal,1,7)='".$request->get('tanggal')."'");
+            // Halaman mengirim bulan sebagai 'tgl' (format YYYY-MM).
+            $result->whereRaw("substr(tanggal,1,7) = ?", [(string) $request->get('tgl')]);
         }
         $rs = $result->get();
         return response()->json($rs);
@@ -201,6 +206,7 @@ if (!$user || $user->role != 'kepalaadmin') {
 
     public function penarikanStore(Request $request)
 {
+        return DB::transaction(function () use ($request) {
     $nojurnal = JurnalHelper::noJurnal();
      $request->merge([
         'saldo' => str_replace(',', '', $request->saldo),
@@ -216,7 +222,7 @@ if (!$user || $user->role != 'kepalaadmin') {
         'tgl_tarik'=>'required|date',
         'saldo'=>'required',
         
-        'tarik' => 'required|numeric'
+        'tarik' => 'required|numeric|min:1'
      
     ]);
     if($request->metode == 'tunai'){
@@ -225,7 +231,10 @@ if (!$user || $user->role != 'kepalaadmin') {
         $idakunjurnal = '5';
     }
 
-$saldo = $request->saldo;
+// Saldo dihitung ulang di SERVER (kredit - debit), nilai 'saldo' dari browser tidak dipercaya.
+$rekeningTarik = Rekening::findOrFail($request->id_rekening);
+$saldo = Simpanan::where('id_rekening', $rekeningTarik->id_rekening)->sum('v_kredit')
+       - Simpanan::where('id_rekening', $rekeningTarik->id_rekening)->sum('v_debit');
 
 $tarik = $request->tarik;
 
@@ -273,6 +282,8 @@ Jurnal::create([
     'redirect' => route('tabungan.index'),
     'bukti' => route('cetak.penarikan', ['id'=>$simpanan->id])
 ]);
-}
+
+        }, 3);
+    }
 
 }

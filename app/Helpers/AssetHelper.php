@@ -1,69 +1,67 @@
 <?php
 
 namespace App\Helpers;
-use App\Models\Akun;
+
 use App\Models\Jurnal;
-use Carbon\Carbon;
-use DB;
 
 class AssetHelper
 {
-    public static function susutGlobalTahunan($persen = 25,$nojurnal,$tanggal)
+    /**
+     * Penyusutan bulanan inventaris (akun 22) milik SATU cabang.
+     *
+     * @return array [jumlah aset yang disusutkan, total penyusutan]
+     */
+    public static function susutGlobalTahunan($persen, $nojurnal, $tanggal, int $idCabang = 1): array
     {
-        // $tanggal = Carbon::now()->endOfMonth();
+        $listAset = Jurnal::withoutGlobalScopes()
+            ->where('id_cabang', $idCabang)
+            ->where('id_akun', 22)
+            ->where('v_debet', '>=', '2000000')
+            ->get();
 
-        // ambil total saldo ALL akun aset
-        //$aset = Akun::where('tipe_akun', 'Aset')->get();
+        $jumlah = 0;
+        $total  = 0;
 
-        // $totalAset = 0;
-        //foreach ($aset as $a) {
-            $listAset = Jurnal::where('id_akun', 22)->where('v_debet','>=','2000000')->get();
-                    // ->sum(DB::raw('v_debet - v_kredit'));
+        foreach ($listAset as $la) {
+            $nilaiPenyusutan = Jurnal::withoutGlobalScopes()
+                ->where('id_cabang', $idCabang)
+                ->where('id_akun', 25)
+                ->where('keterangan', 'like', '%' . $la->keterangan . '%')
+                ->sum('v_kredit');
+            if ($nilaiPenyusutan >= $la->v_debet) {
+                continue;
+            }
 
-            // $totalAset += $saldoAset;
-        
+            $bebanTahunan = $la->v_debet * ($persen / 100);
+            $bebanBulanan = round($bebanTahunan / 12, 0);
 
-        // if ($totalAset <= 0) return false;
+            $akunBeban     = 65;
+            $akunAkumulasi = 25;
 
-        // hitung beban tahunan
-        foreach($listAset as $la){
-        $nilaiPenyusutan = Jurnal::where('id_akun', 25)
-            ->where('keterangan', 'like', '%'.$la->keterangan.'%')
-            ->sum('v_kredit');
-       if($nilaiPenyusutan >= $la->v_debet){
-           continue;
-       }
-        $bebanTahunan = $la->v_debet * ($persen / 100);
-        $bebanBulanan = round($bebanTahunan / 12, 0);
+            Jurnal::buatUntukCabang([
+                'tanggal_transaksi' => $tanggal,
+                'id_akun'     => $akunBeban,
+                'no_jurnal'   => $nojurnal,
+                'v_debet'     => $bebanBulanan,
+                'v_kredit'    => 0,
+                'keterangan'  => 'Penyusutan ' . $la->keterangan,
+                'id_entry'    => 0,
+            ], $idCabang);
 
-        // ambil akun
-        $akunBeban = 65;
-        $akunAkumulasi = 25;
+            Jurnal::buatUntukCabang([
+                'tanggal_transaksi' => $tanggal,
+                'id_akun'     => $akunAkumulasi,
+                'no_jurnal'   => $nojurnal,
+                'v_debet'     => 0,
+                'v_kredit'    => $bebanBulanan,
+                'keterangan'  => 'Akumulasi Penyusutan ' . $la->keterangan,
+                'id_entry'    => 0,
+            ], $idCabang);
 
-        if(!$akunBeban || !$akunAkumulasi) return false;
+            $jumlah++;
+            $total += $bebanBulanan;
+        }
 
-        // jurnal global
-        Jurnal::create([
-            'tanggal_transaksi' => $tanggal,
-            'id_akun' => $akunBeban,
-            'no_jurnal'=>$nojurnal,
-            'v_debet' => $bebanBulanan,
-            'v_kredit' => 0,
-            'keterangan' => 'Penyusutan '.$la->keterangan,
-            'id_entry' => 0
-        ]);
-
-        Jurnal::create([
-            'tanggal_transaksi' => $tanggal,
-            'id_akun' => $akunAkumulasi,
-            'no_jurnal'=>$nojurnal,
-            'v_debet' => 0,
-            'v_kredit' => $bebanBulanan,
-            'keterangan' => 'Akumulasi Penyusutan '.$la->keterangan,
-            'id_entry' => 0
-        ]);
-
+        return [$jumlah, $total];
     }
 }
-}
-

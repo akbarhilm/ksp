@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 use App\Models\Simpanan;
 use App\Models\Nasabah;
 use App\Models\Pengajuan;
+use App\Services\PinjamanLock;
 use App\Models\PengajuanJaminan;
 use App\Models\Rekening;
 use App\Models\Program;
@@ -80,6 +81,7 @@ class PengajuanController extends Controller
 
     public function storeTopup(Request $request)
     {
+        return DB::transaction(function () use ($request) {
         $request->merge([
             'jumlah_pengajuan' => str_replace('.', '', $request->jumlah_pengajuan),
             'simpanan_pokok' => str_replace('.', '', $request->simpanan_pokok),
@@ -105,6 +107,12 @@ class PengajuanController extends Controller
             'keterangan.*'     => 'required|string|max:255'
         ]);
 
+        try {
+            PinjamanLock::pastikanBolehTopup((int) Rekening::findOrFail($request->id_rekening)->id_nasabah);
+        } catch (\DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
         $request->request->add(['id_entry' => auth()->user()->id, 'jenis' => 'topup']);
         $pengajuan = Pengajuan::create($request->all());
         if ($request->jenis_jaminan) {
@@ -118,10 +126,13 @@ class PengajuanController extends Controller
             }
         }
         return redirect()->route('pengajuan.index')->with('success', 'Pengajuan berhasil ditambahkan.');
+    
+        }, 3);
     }
 
     public function store(Request $request)
     {
+        return DB::transaction(function () use ($request) {
         $request->merge([
             'jumlah_pengajuan' => str_replace('.', '', $request->jumlah_pengajuan),
             'simpanan_pokok' => str_replace('.', '', $request->simpanan_pokok),
@@ -147,6 +158,12 @@ class PengajuanController extends Controller
             'keterangan.*'     => 'required|string|max:255',
         ]);
 
+        try {
+            PinjamanLock::pastikanBolehPengajuanBaru((int) Rekening::findOrFail($request->id_rekening)->id_nasabah);
+        } catch (\DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
         $request->request->add(['id_entry' => auth()->user()->id]);
         $request->request->add(['jenis' => 'baru']);
 
@@ -166,10 +183,13 @@ class PengajuanController extends Controller
     'bukti' => route('cetak.jaminan', ['id'=>$pengajuan->id_pengajuan])
 ]);
         // return redirect()->route('pengajuan.index')->with('success', 'Pengajuan berhasil ditambahkan.');
+    
+        }, 3);
     }
 
     public function update(Request $request, Pengajuan $pengajuan)
     {
+        return DB::transaction(function () use ($request, $pengajuan) {
         $request->merge([
             'jumlah_pengajuan' => str_replace('.', '', $request->jumlah_pengajuan),
             'simpanan_pokok' => str_replace('.', '', $request->simpanan_pokok),
@@ -211,6 +231,8 @@ class PengajuanController extends Controller
             }
         }
         return redirect()->route('pengajuan.index')->with('success', 'Pengajuan berhasil ditambahkan.');
+    
+        }, 3);
     }
 
     public function lihat(Request $request)
@@ -234,6 +256,14 @@ class PengajuanController extends Controller
             'jumlah_pencairan' => str_replace('.', '', $request->jumlah_pencairan)
 
         ]);
+        try {
+            DB::transaction(function () use ($request) {
+                $p = Pengajuan::findOrFail($request->get('id_pengajuan'));
+                PinjamanLock::pastikanBisaDilanjutkan($p, (int) Rekening::findOrFail($p->id_rekening)->id_nasabah);
+            });
+        } catch (\DomainException $e) {
+            return redirect()->route('pengajuan.approval')->with('error', $e->getMessage());
+        }
         Pengajuan::where('id_pengajuan', $request->get('id_pengajuan'))->update(['status' => 'approv', 'tanggal_approval' => date('Y-m-d'), 'jumlah_pencairan' => $request->get('jumlah_pencairan'), 'updated_at' => date('Y-m-d')]);
         return redirect()->route('pengajuan.approval')->with('success', 'Pengajuan berhasil disetujui.');
     }
@@ -298,6 +328,12 @@ $pinjaman = Pengajuan::where('status', 'approv')
         try {
           $nojurnal = JurnalHelper::noJurnal();
             $data = Pengajuan::where('id_pengajuan', $id)->where('status', '=', 'approv')->with('rekening.nasabah', 'jaminan')->first();
+            if (!$data) {
+                throw new \DomainException('Pengajuan belum disetujui atau tidak ditemukan di cabang ini.');
+            }
+            // Periksa ulang aturan 1 pinjaman aktif lintas cabang tepat sebelum uang keluar.
+            PinjamanLock::pastikanBisaDilanjutkan($data, (int) $data->rekening[0]->id_nasabah);
+
             $pengajuan = Pengajuan::where('id_pengajuan', $id)->first();
             $pengajuan->update(['status' => 'cair', 'tanggal_pencairan' => $tgl]);
             $pinjamanLama = null;
@@ -433,9 +469,16 @@ $pinjaman = Pengajuan::where('status', 'approv')
                 'pdf_url' => route('pdf.sphutang.download', $id),
                 'pencairan'=>route('cetak.pencairan',$pinjaman->id_pinjaman)
             ]);
-        } catch (\Exception $e) {
-            dd($e->getMessage());
-            return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+        } catch (\DomainException $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            report($e);
+            return response()->json([
+                'success' => false,
+                'message' => 'Pencairan gagal dan dibatalkan. Tidak ada data yang tersimpan.',
+            ], 500);
         }
 
         //return view('pdf.sphutang', compact('data'));

@@ -4,9 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BerdasarkanCabang;
 
 class Pengajuan extends Model
 {
+    use BerdasarkanCabang;
+
     protected $table = 'tmpengajuan';
       protected $primaryKey = 'id_pengajuan';
     protected $fillable = ['bunga','tenor', 'tanggal_pengajuan','tanggal_approval','tanggal_pencairan', 'jumlah_pengajuan','jumlah_pencairan', 'id_entry', 'id_rekening', 'status', 'simpanan_wajib','admin','asuransi','survey','materai' ,'jenis','simpanan_pokok'];

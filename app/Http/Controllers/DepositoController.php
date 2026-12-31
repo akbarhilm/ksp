@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\DB;
 
 use App\Models\Simpanan;
 use App\Models\Nasabah;
@@ -97,6 +98,7 @@ if (!$user || $user->role != 'kepalaadmin') {
 
     public function store(Request $request)
     {
+        return DB::transaction(function () use ($request) {
         $nojurnal = JurnalHelper::noJurnal();
         $request->merge([
             'v_kredit' => str_replace('.', '', $request->v_kredit),
@@ -128,6 +130,8 @@ if (!$user || $user->role != 'kepalaadmin') {
         Jurnal::create($datajurnalkredit);
 
         return redirect()->route('deposito.index')->with('success', 'Deposito berhasil ditambahkan.');
+    
+        }, 3);
     }
 
     public function cari(Request $request)
@@ -180,7 +184,7 @@ $nasabah = $query->paginate(10);
     public function lihat(Request $request){
         
         $idrekening = $request->get('idrekening');
-        $result = Simpanan::where('id_rekening','=',$idrekening)->whereRaw("substr(tanggal,1,7)='".$request->get('tanggal')."'")->get();
+        $result = Simpanan::where('id_rekening','=',$idrekening)->whereRaw("substr(tanggal,1,7) = ?", [(string) $request->get('tanggal')])->get();
         return response()->json($result);
     }
 
@@ -241,6 +245,7 @@ $nasabah = $query->paginate(10);
 
      public function penarikanStore(Request $request)
 {
+        return DB::transaction(function () use ($request) {
     $nojurnal = JurnalHelper::noJurnal();
      $request->merge([
         'jumlah' => str_replace(',', '', $request->jumlah),
@@ -305,6 +310,8 @@ Jurnal::create([
     ]);
 
     return redirect()->route('tabungan.index')->with('success', 'Penarikan berhasil diproses!');
-}
+
+        }, 3);
+    }
 
 }

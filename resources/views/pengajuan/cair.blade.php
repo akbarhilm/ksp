@@ -233,7 +233,12 @@
 
                     })
                     .fail(function(xhr) {
-                        let errors = xhr.responseJSON.errors;
+                        let body = xhr.responseJSON || {};
+                        let errors = body.errors;
+                        if (!errors) {
+                            alert(body.message || 'Terjadi kesalahan pada pencairan.');
+                            return;
+                        }
 
     if(errors.metode){
         $('#met_error').html(errors.metode[0]);

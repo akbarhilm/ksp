@@ -4,9 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\BerdasarkanCabang;
 
 class Jurnal extends Model
 {
+    use BerdasarkanCabang;
+
      protected $table = 'tmjurnal';
     protected $primaryKey = 'id_jurnal';
 

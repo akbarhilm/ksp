@@ -21,7 +21,12 @@ class LabarugiController extends Controller
     $tanggalAwal  = $request->tanggal_awal;
 $tanggalAkhir = $request->tanggal_akhir;
 
-$query = Jurnal::with('akun');
+$query = Jurnal::with('akun')
+    // Jurnal penutup tahunan (pindah pendapatan/beban ke SHU) tidak ikut laporan laba rugi.
+    ->where(function ($q) {
+        $q->whereNull('keterangan')
+          ->orWhereNotIn('keterangan', ['Tutup Buku Pendapatan', 'Tutup Buku Beban']);
+    });
 
 if ($tanggalAwal && $tanggalAkhir) {
     $query->whereBetween('tanggal_transaksi', [$tanggalAwal, $tanggalAkhir]);
@@ -97,7 +102,12 @@ public function labaRugiPdf(Request $request)
     $tanggalAwal  = $request->tanggal_awal;
 $tanggalAkhir = $request->tanggal_akhir;
 
-$query = Jurnal::with('akun');
+$query = Jurnal::with('akun')
+    // Jurnal penutup tahunan (pindah pendapatan/beban ke SHU) tidak ikut laporan laba rugi.
+    ->where(function ($q) {
+        $q->whereNull('keterangan')
+          ->orWhereNotIn('keterangan', ['Tutup Buku Pendapatan', 'Tutup Buku Beban']);
+    });
 
 if ($tanggalAwal && $tanggalAkhir) {
     $query->whereBetween('tanggal_transaksi', [$tanggalAwal, $tanggalAkhir]);

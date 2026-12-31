@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\Cabang;
+use App\Support\CabangAktif;
 use App\Models\Nasabah;
 use App\Models\Rekening;
 use Illuminate\Database\QueryException;
@@ -14,6 +16,37 @@ use Yajra\DataTables\Facades\DataTables;
 
 class UserController extends Controller
 {
+
+    /** Role yang dikenal aplikasi. */
+    private const ROLES = ['admin', 'kepalaadmin', 'superadmin'];
+
+    /** Cabang untuk user baru: superadmin memilih; admin/kepalaadmin otomatis cabangnya sendiri. */
+    private function cabangUntukUser(Request $request): int
+    {
+        if (auth()->user()->role === 'superadmin') {
+            $request->validate(['id_cabang' => ['required', Rule::exists('trcabang', 'id_cabang')->where('status', 'aktif')]]);
+            return (int) $request->id_cabang;
+        }
+        return (int) (auth()->user()->id_cabang ?: 1);
+    }
+
+    /** Pengguna non-superadmin hanya boleh mengelola user di cabangnya sendiri. */
+    private function guardCabang(User $user): void
+    {
+        $aktif = CabangAktif::id();
+        if ($aktif !== null && (int) $user->id_cabang !== $aktif) {
+            abort(403, 'User ini berada di cabang lain.');
+        }
+    }
+
+    /** Hanya superadmin yang boleh membuat/mengubah/menghapus akun superadmin atau memberi role superadmin. */
+    private function guardSuperadmin(?string $roleLama, ?string $roleBaru = null): void
+    {
+        if (auth()->user()->role !== 'superadmin' && ($roleLama === 'superadmin' || $roleBaru === 'superadmin')) {
+            abort(403, 'Hanya superadmin yang boleh mengelola akun superadmin.');
+        }
+    }
+
     /**
      * Tampilkan daftar semua user (Read - Index).
      */
@@ -29,7 +62,8 @@ class UserController extends Controller
     public function create()
     {
         $max = User::max('kode_resort')+1;
-        return view('karyawan.create',compact('max'));
+        $cabangList = Cabang::aktif()->orderBy('id_cabang')->get();
+        return view('karyawan.create',compact('max', 'cabangList'));
     }
 
     /**
@@ -41,7 +75,7 @@ class UserController extends Controller
             'nama' => 'required|string|max:200',
             'username' => 'required|string|max:50|unique:users,username',
             'password' => 'required|string|min:8',
-            'role' => 'required',
+            'role' => ['required', Rule::in(self::ROLES)],
             'alamat'=>'required',
             'no_telp'=>'required',
                         'nik'=>'required|digits:16',
@@ -50,8 +84,10 @@ class UserController extends Controller
             'tgl_lahir'=>'required'
 
         ]);
+        $this->guardSuperadmin(null, $request->role);
+        $idCabang = $this->cabangUntukUser($request);
         try{
-       $nasabah = Nasabah::create([
+       $nasabah = new Nasabah([
            'nik'=>$request->nik,
            'nama'=>$request->nama,
            'alamat'=>$request->alamat,
@@ -62,6 +98,8 @@ class UserController extends Controller
            'sektor_ekonomi'=>'-',
            'id_entry'=>auth()->user()->id
         ]);
+        $nasabah->id_cabang = $idCabang;   // cabang asal nasabah = cabang user
+        $nasabah->save();
 
          $tabungan =  Rekening::create(['id_nasabah'=>$nasabah->id_nasabah,'no_rekening'=>'1'.date('y').str_pad($nasabah->id_nasabah, 5, '0', STR_PAD_LEFT),'jenis_rekening'=>'Tabungan','status'=>'aktif','id_entry'=>auth()->user()->id]);
        $deposito =  Rekening::create(['id_nasabah'=>$nasabah->id_nasabah,'no_rekening'=>'2'.date('y').str_pad($nasabah->id_nasabah, 5, '0', STR_PAD_LEFT),'jenis_rekening'=>'Deposito','id_entry'=>auth()->user()->id]);
@@ -79,6 +117,7 @@ class UserController extends Controller
            'kode_resort'=>$request->kode_resort,
            'no_telp'=>$request->no_telp,
             'id_nasabah' => $nasabah->id_nasabah,
+            'id_cabang' => $idCabang,
         ]);
 
         return redirect()->route('users.index')
@@ -106,7 +145,9 @@ class UserController extends Controller
      */
     public function edit(User $user)
     {
-        return view('karyawan.edit', compact('user'));
+        $this->guardCabang($user);
+        $cabangList = Cabang::aktif()->orderBy('id_cabang')->get();
+        return view('karyawan.edit', compact('user', 'cabangList'));
     }
 
     /**
@@ -118,7 +159,7 @@ class UserController extends Controller
             'nama' => 'required|string|max:200',
             'username' => ['required','string','max:50',Rule::unique('users','username')->ignore($user->id)],    
             'password' => 'required|string|min:8',
-            'role' => 'required',
+            'role' => ['required', Rule::in(self::ROLES)],
             'alamat'=>'required',
             'no_telp'=>'required',
             'nik'=>'required|digits:16',
@@ -128,6 +169,9 @@ class UserController extends Controller
 
         ]);
         
+
+        $this->guardSuperadmin($user->role, $request->role);
+        $this->guardCabang($user);
 
         $data = [
             'nama' => $request->nama,
@@ -148,6 +192,10 @@ class UserController extends Controller
         }
     
         try{
+        if (auth()->user()->role === 'superadmin' && $request->filled('id_cabang')) {
+            $request->validate(['id_cabang' => [Rule::exists('trcabang', 'id_cabang')->where('status', 'aktif')]]);
+            $data['id_cabang'] = (int) $request->id_cabang;
+        }
         $user->update($data);
 
         return redirect()->route('users.index')
@@ -166,6 +214,8 @@ class UserController extends Controller
      */
     public function destroy(User $user)
     {
+        $this->guardSuperadmin($user->role);
+        $this->guardCabang($user);
         $user->update(['status'=>'nonaktif']);
 
         return redirect()->route('users.index')
@@ -185,7 +235,11 @@ public function datatableindex(Request $request)
         'role',
         'kode_resort',
         'id_nasabah',
+        'id_cabang',
     ]);
+    if (($cabangAktif = CabangAktif::id()) !== null) {
+        $query->where('id_cabang', $cabangAktif);
+    }
      if ($request->filled('kode_resort')) {
             $query->where('id', $request->kode_resort);
         }

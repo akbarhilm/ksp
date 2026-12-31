@@ -60,6 +60,12 @@
             </div>
             <div class='row'>
              <div class="mb-3 col-md-6">
+                <label>Pembulatan <small class="text-muted">(maks Rp 1.000)</small></label>
+                <input type="text" name="bayar_pembulatan" id="pembulatan" class="form-control input-jumlah" onchange="adddenda()" value="{{ number_format($angsuran->bayar_pembulatan ?? 0,0,',','.') }}">
+            </div>
+            </div>
+            <div class='row'>
+             <div class="mb-3 col-md-6">
                 <label>Simpanan Wajib</label>
                 <input type="text" name="simpanan" id="simpanan" class="form-control input-jumlah" onchange="adddenda()" required  value="{{ number_format($angsuran->simpanan,0,',','.') }}">
             </div>
@@ -144,6 +150,7 @@ function hapus(id) {
     let simpanan =  toNumber($("#simpanan").val());
     let pokokBaru = toNumber($("#pokok").val());
     let bungaBaru = toNumber($("#bunga").val());
+    let pembulatanBaru = toNumber($("#pembulatan").val());
 
     // Jika kosong → pakai denda default dari server
    if (!dendaBaru) {
@@ -158,9 +165,12 @@ function hapus(id) {
      if(!bungaBaru){
         bungaBaru =0;
      }
+     if(!pembulatanBaru){
+        pembulatanBaru =0;
+     }
 
     // Hitung total baru (TANPA memakai total lama)
-    let totalBaru = pokokBaru + bungaBaru + dendaBaru + simpanan;
+    let totalBaru = pokokBaru + bungaBaru + dendaBaru + simpanan + pembulatanBaru;
 
     // Set ulang total
     document.getElementById('total_bayar').value = angka(totalBaru);

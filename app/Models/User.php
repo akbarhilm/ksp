@@ -30,6 +30,7 @@ class User extends Authenticatable
         'no_telp',
         'kode_resort',
         'id_nasabah',
+        'id_cabang',
     ];
     /**
      * The attributes that should be hidden for serialization.
@@ -40,6 +41,11 @@ class User extends Authenticatable
         'password',
         'remember_token',
     ];
+
+    public function cabang()
+    {
+        return $this->belongsTo(Cabang::class, 'id_cabang', 'id_cabang');
+    }
 
     public function findForAuth($username)
     {

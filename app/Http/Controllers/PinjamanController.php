@@ -15,8 +15,13 @@ public function index(Request $request)
 {
     if ($request->ajax()) {
 
-        $query = Pinjaman::with('nasabah','pengajuan')
-            ->where('status','aktif');
+        // Status yang ditampilkan: aktif (bawaan), lunas, atau semua.
+        $status = in_array($request->input('status'), ['lunas', 'semua'], true) ? $request->input('status') : 'aktif';
+
+        $query = Pinjaman::with('nasabah','pengajuan');
+        if ($status !== 'semua') {
+            $query->where('status', $status);
+        }
 
         // filter id nasabah
         if ($request->filled('id_nasabah')) {
@@ -29,7 +34,8 @@ public function index(Request $request)
                 $q->where('nama','like','%'.$request->nama.'%');
             });
         }
-        $query->orderBy('id_pinjaman','asc');
+        // Daftar aktif tetap urut lama; lunas/semua menampilkan yang terbaru dulu.
+        $query->orderBy('id_pinjaman', $status === 'aktif' ? 'asc' : 'desc');
 
         return DataTables::of($query)
 
@@ -58,6 +64,10 @@ public function index(Request $request)
 
             ->addColumn('status', function($p){
 
+    if ($p->status === 'lunas') {
+        return '<span class="badge bg-success">Lunas</span>';
+    }
+
     //$info = \App\Helpers\PinjamanHelper::statusJatuhTempo($p->id_pinjaman);
     $denda = \App\Helpers\PinjamanHelper::hitungDenda($p->id_pinjaman);
 
@@ -80,12 +90,18 @@ public function index(Request $request)
 
 
             ->addColumn('denda', function($p){
+                if ($p->status === 'lunas') {
+                    return 'Rp 0';
+                }
                 $denda = \App\Helpers\PinjamanHelper::hitungDenda($p->id_pinjaman);
                 return 'Rp '.number_format($denda['denda'],0,",",".");
             })
 
             ->addColumn('aksi', function($p){
                 $url = route('angsuran.index',$p->id_pinjaman);
+                if ($p->status === 'lunas') {
+                    return '<a href="'.$url.'" class="btn btn-sm btn-secondary">Riwayat</a>';
+                }
                 return '<a href="'.$url.'" class="btn btn-sm btn-info">Bayar</a>';
             })
 

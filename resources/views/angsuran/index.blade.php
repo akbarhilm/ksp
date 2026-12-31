@@ -6,6 +6,9 @@
         <x-navbars.navs.auth titlePage="Angsuran"></x-navbars.navs.auth>
 <div class="container">
     <h2>Pembayaran Angsuran Pinjaman </h2>
+    @if(session('success'))
+        <div class="alert alert-success text-white">{{ session('success') }}</div>
+    @endif
 
     <div class="card mb-4">
         <div class="card-body">
@@ -20,6 +23,7 @@
         </div>
     </div>
 
+    @if($pinjaman->status === 'aktif')
     <!-- Form Pembayaran -->
     <div class="card mb-4">
     <div class="card-body">
@@ -56,6 +60,15 @@
                                         $denda = \App\Helpers\PinjamanHelper::hitungDenda($pinjaman->id_pinjaman);
                                     @endphp
                 <input type="text" name="denda" id="denda" value={{number_format($denda['denda'],0,',','.')}} class="form-control input-jumlah" onchange="adddenda()" >
+            </div>
+            </div>
+            <div class='row'>
+             <div class="mb-3 col-md-6">
+                <label>Pembulatan <small class="text-muted">(maks Rp 1.000, dicatat sebagai pendapatan)</small></label>
+                <input type="text" name="pembulatan" id="pembulatan" value="{{ old('pembulatan', 0) }}" class="form-control input-jumlah" onchange="adddenda()">
+            </div>
+            <div class="mb-3 col-md-6 d-flex align-items-end">
+                <button type="button" class="btn btn-outline-info mb-0" onclick="lunasi()">Lunasi (isi seluruh sisa pokok dan bunga)</button>
             </div>
             </div>
             <div class='row'>
@@ -98,9 +111,11 @@
         </form>
     </div>
 </div>
-
-
-
+    @else
+    <div class="alert alert-success text-white">
+        Pinjaman ini sudah <strong>lunas</strong>. Pembayaran baru tidak bisa dicatat. Riwayat di bawah masih bisa dikoreksi oleh superadmin (Edit/Hapus).
+    </div>
+    @endif
 
     <!-- History Pembayaran -->
     <div class="card">
@@ -114,6 +129,7 @@
                         <th>Pokok</th>
                         <th>Bunga</th>
                         <th>Denda</th>
+                        <th>Pembulatan</th>
                         <th>Simpanan</th>
                         <th>Keterangan</th>
             @if(auth()->user()->role == 'superadmin')
@@ -128,6 +144,7 @@
     $pokok = 0;
     $bunga = 0;
     $denda = 0;
+    $pembulatan = 0;
     $simpanan = 0;
     $last = null;
 @endphp
@@ -142,6 +159,7 @@
             <td class="text-end">{{ number_format($pokok,0) }}</td>
             <td class="text-end">{{ number_format($bunga,0) }}</td>
             <td class="text-end">{{ number_format($denda,0) }}</td>
+            <td class="text-end">{{ number_format($pembulatan,0) }}</td>
             <td class="text-end">{{ number_format($simpanan,0) }}</td>
             <td></td>
             @if(auth()->user()->role == 'superadmin')
@@ -155,6 +173,7 @@
             $pokok = 0;
             $bunga = 0;
             $denda = 0;
+            $pembulatan = 0;
             $simpanan = 0;
         @endphp
     @endif
@@ -166,6 +185,7 @@
         <td class="text-end">{{ number_format($h->bayar_pokok,0) }}</td>
         <td class="text-end">{{ number_format($h->bayar_bunga,0) }}</td>
         <td class="text-end">{{ number_format($h->bayar_denda,0) }}</td>
+        <td class="text-end">{{ number_format($h->bayar_pembulatan ?? 0,0) }}</td>
         <td class="text-end">{{ number_format($h->simpanan,0) }}</td>
         <td>Pembayaran Angsuran ke {{ $h->cicilan_ke }}</td>
         @if(auth()->user()->role == 'superadmin')
@@ -182,13 +202,14 @@
         $pokok += $h->bayar_pokok;
         $bunga += $h->bayar_bunga;
         $denda += $h->bayar_denda;
+        $pembulatan += ($h->bayar_pembulatan ?? 0);
         $simpanan += $h->simpanan;
         $last = $h->cicilan_ke;
     @endphp
 
 @empty
 <tr>
-    <td colspan="7" class="text-center">Belum ada pembayaran</td>
+    <td colspan="8" class="text-center">Belum ada pembayaran</td>
 </tr>
 @endforelse
 
@@ -200,6 +221,7 @@
     <td class="text-end">{{ number_format($pokok,0) }}</td>
     <td class="text-end">{{ number_format($bunga,0) }}</td>
     <td class="text-end">{{ number_format($denda,0) }}</td>
+    <td class="text-end">{{ number_format($pembulatan,0) }}</td>
     <td class="text-end">{{ number_format($simpanan,0) }}</td>
     <td></td>
         @if(auth()->user()->role == 'superadmin')
@@ -216,7 +238,8 @@
     </div>
 </div>
     </main>
-            @push('js')
+            @if($pinjaman->status === 'aktif')
+@push('js')
 <script>
 
     function angka(angka) {
@@ -238,6 +261,7 @@
     let simpanan =  toNumber($("#simpanan").val());
     let pokokBaru = toNumber($("#pokok").val());
     let bungaBaru = toNumber($("#bunga").val());
+    let pembulatanBaru = toNumber($("#pembulatan").val());
 
     // Jika kosong → pakai denda default dari server
    if (!dendaBaru) {
@@ -252,9 +276,12 @@
      if(!bungaBaru){
         bungaBaru =0;
      }
+     if(!pembulatanBaru){
+        pembulatanBaru =0;
+     }
 
     // Hitung total baru (TANPA memakai total lama)
-    let totalBaru = pokokBaru + bungaBaru + dendaBaru + simpanan;
+    let totalBaru = pokokBaru + bungaBaru + dendaBaru + simpanan + pembulatanBaru;
 
     // Set ulang total
     document.getElementById('total_bayar').value = angka(totalBaru);
@@ -272,10 +299,22 @@
     // Total bayar bulanan
     const totalBulanan = pokokPerBulan + bungaPerBulan + dendaDefault ;
 
+    // Sisa yang masih boleh dibayar (nilai default tidak boleh melebihi sisa).
+    const sisaPokok = {{ (int) $pinjaman->sisa_pokok }};
+    const sisaBunga = {{ (int) $pinjaman->sisa_bunga }};
+
     // Set otomatis ke form
-    document.getElementById('total_bayar').value = angka(Math.ceil(totalBulanan));
-    document.getElementById('pokok').value = angka(Math.ceil(pokokPerBulan));
-    document.getElementById('bunga').value = angka(Math.ceil(bungaPerBulan));
+    document.getElementById('pokok').value = angka(Math.min(Math.ceil(pokokPerBulan), Math.max(sisaPokok, 0)));
+    document.getElementById('bunga').value = angka(Math.min(Math.ceil(bungaPerBulan), Math.max(sisaBunga, 0)));
+    $(document).ready(function() { adddenda(); });
+
+    // Pelunasan lebih cepat: bayar seluruh sisa pokok dan sisa bunga.
+    function lunasi() {
+        document.getElementById('pokok').value = angka(Math.max(sisaPokok, 0));
+        document.getElementById('bunga').value = angka(Math.max(sisaBunga, 0));
+        adddenda();
+    }
 </script>
 @endpush
+@endif
 </x-layout>

@@ -19,3 +19,6 @@ yarn-error.log
 /.vscode
 composer.lock
 package-lock.json
+
+# Dump database berisi data nasabah - jangan masuk repo
+database/seeders/*.sql

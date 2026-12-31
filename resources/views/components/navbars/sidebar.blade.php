@@ -58,6 +58,28 @@
                 </a>
             </li>
             @endif
+            @if(in_array(auth()->user()->role, ['superadmin', 'kepalaadmin']))
+            <li class="nav-item">
+                <a class="nav-link text-white {{ $activePage == 'transfer' ? ' active bg-gradient-info' : '' }} "
+                    href="{{ route('transfer.index') }}">
+                    <div class="text-white text-center me-2 d-flex align-items-center justify-content-center">
+                        <i class="material-icons opacity-10">swap_horiz</i>
+                    </div>
+                    <span class="nav-link-text ms-1">Transfer Modal</span>
+                </a>
+            </li>
+            @endif
+            @if(auth()->user()->role == 'superadmin')
+            <li class="nav-item">
+                <a class="nav-link text-white {{ $activePage == 'cabang' ? ' active bg-gradient-info' : '' }} "
+                    href="{{ route('cabang.index') }}">
+                    <div class="text-white text-center me-2 d-flex align-items-center justify-content-center">
+                        <i class="material-icons opacity-10">store</i>
+                    </div>
+                    <span class="nav-link-text ms-1">Data Cabang</span>
+                </a>
+            </li>
+            @endif
             @if(auth()->user()->role != 'kepalaadmin')
             <li class="nav-item">
                 <a class="nav-link text-white {{ $activePage == 'rekening' ? ' active bg-gradient-info' : '' }} "

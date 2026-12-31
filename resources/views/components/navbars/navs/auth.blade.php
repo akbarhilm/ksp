@@ -20,6 +20,25 @@
     </form>
     
     <ul class="navbar-nav justify-content-end ms-auto"> 
+        <li class="nav-item d-flex align-items-center me-3">
+            @if(auth()->user()->role === 'superadmin')
+                @php
+                    $daftarCabang = \App\Models\Cabang::aktif()->orderBy('id_cabang')->get();
+                    $cabangDipilih = session('cabang_aktif');
+                @endphp
+                <form method="POST" action="{{ route('cabang.pilih') }}" class="d-flex align-items-center mb-0">
+                    @csrf
+                    <select name="id_cabang" class="form-select form-select-sm" style="min-width:150px" onchange="this.form.submit()">
+                        <option value="">Semua cabang</option>
+                        @foreach($daftarCabang as $c)
+                            <option value="{{ $c->id_cabang }}" @selected($cabangDipilih == $c->id_cabang)>{{ $c->nama }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            @else
+                <span class="badge bg-gradient-info">Cabang {{ optional(auth()->user()->cabang)->nama ?? 'Pusat' }}</span>
+            @endif
+        </li>
         <li class="nav-item d-flex align-items-center">
            <span class='d-none d-sm-inline mx-4'>{{auth()->user()->nama .' / '. auth()->user()->jabatan}}</span>
     <a href="#" 
@@ -42,3 +61,7 @@
 </div>
     </div>
 </nav>
+
+@if(session('error'))
+    <div class="alert alert-danger text-white mx-4 mt-3" role="alert">{{ session('error') }}</div>
+@endif
